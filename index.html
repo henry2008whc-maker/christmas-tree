@@ -680,6 +680,76 @@ function greeting(t){
   ctx.restore();
 }
 
+// One finale, timed from the moment the second tree's crown finishes shining.
+const finaleAt=finish+.52+climb+climbTime+1.65;
+const fireworks=[
+  [0,-76,-78,39,'#ff3454','#ffb6ad'],
+  [.86,84,-65,42,'#21ec89','#acffd6'],
+  [1.82,-103,-24,35,'#ad55ff','#efbcff'],
+  [2.64,64,-94,47,'#d5e9ff','#ffffff']
+].map(([delay,x,y,r,color,hot],i)=>{
+  const rng=random(7625+i*41),stars=[];
+  for(let j=0;j<128;j++){
+    const angle=j*2.39996+.06*rng(),depth=2*rng()-1;
+    const radius=r*sqrt(1-depth*depth)*(.82+.22*rng())*(j%5?1:.59);
+    stars.push([radius*cos(angle),radius*sin(angle),1.42+rng()*.99,.45+.62*rng(),rng()*TAU]);
+  }
+  return {delay,x,y,r,color,hot,stars};
+});
+function fireworksBehindTree(t){
+  const time=t-finaleAt;
+  if(reduce.matches||time<0||time>6.3)return;
+  const {cx,cy,k}=card;
+  ctx.save();ctx.translate(cx,cy);ctx.scale(k,k);
+  ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+  for(const shell of fireworks){
+    const {delay,x,y,r,color,hot,stars}=shell;
+    const age=time-delay-.81;
+    if(age<-.81||age>2.5)continue;
+    const side=Math.sign(x);
+    // Leave room above the greeting and keep the burst inside a narrow viewport.
+    const X=side*min(abs(x),(W/2-side*cx)/k-r*.48);
+    const Y=max(y,(top-cy)/k+.77*r);
+    if(age<.19){
+      for(let j=0;j<28;j++){
+        const u=1+(age-.007*j)/.81;
+        if(u<0||u>1)continue;
+        const tail=1-j/28;
+        const px=X+side*(1-u)*27+sin(j*12)*j*.032;
+        const py=Y+116*(1-u)*(.4+.6*(1-u));
+        glow(px,py,2.4*tail,color,.9*tail);
+        dot(px,py,.68*tail,hot,.82*tail);
+      }
+      if(age<0)continue;
+    }
+    const flash=Math.exp(-age*9);
+    glow(X,Y,r*1.7,color,.32*flash+.12*(1-smooth(age/1.8)));
+    glow(X,Y,14,hot,flash);
+    glow(X,Y,19,hot,.8*flash,.045);
+    const distance=u=>1-Math.exp(-2.5*u);
+    const reach=distance(age),gravity=6.8*age*age;
+    for(const [vx,vy,life,size,phase] of stars){
+      if(age>=life)continue;
+      const px=X+vx*reach,py=Y+vy*reach+gravity;
+      // Dim the sparks near the taper of the lettering.
+      const clear=smooth((abs(px)-max(12,min(99,20+(py+74)*.69)))/17);
+      const a=clear*(1-smooth((age/life-.39)/.61))*(.79+.21*sin(phase+age*14));
+      if(a<.015)continue;
+      const back=max(0,age-.105-.075*size),q=distance(back);
+      ctx.strokeStyle=color;ctx.lineWidth=.61*size;ctx.globalAlpha=.75*a;
+      ctx.beginPath();ctx.moveTo(X+vx*q,Y+vy*q+6.8*back*back);ctx.lineTo(px,py);ctx.stroke();
+      glow(px,py,3.65*size,color,.77*a);
+      dot(px,py,.65*size,hot,a);
+      if(phase<2.4){
+        const sparkle=(.5+.5*sin(age*22+phase*17))**6;
+        glow(px,py,4.3,hot,sparkle*a,.105);
+        glow(px,py,.48,hot,sparkle*a,7);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let clock=0,previous=null,oldMove=-1;
 function render(t){
@@ -695,7 +765,7 @@ function render(t){
     document.getElementById('source').style.opacity=String((W<H?.28:.34)*(1-.82*move));
     oldMove=move;
   }
-  landscape(t);snowfall(t);
+  landscape(t);fireworksBehindTree(t);snowfall(t);
   ctx.save();ctx.translate(card.tx*move,baseY);ctx.scale(zoom,zoom);ctx.translate(0,-266);
   lake(t);
   if(p>0){branches(p,t);ribbon(p,t);decorate(t,p)}
