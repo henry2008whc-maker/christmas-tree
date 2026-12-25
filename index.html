@@ -22,7 +22,7 @@ button[aria-pressed=true] .off,button[aria-pressed=false] .on{display:none}
 </style>
 </head>
 <body>
-<canvas role="img" aria-label="极光下，银星绕着冰湖飞起，点亮圣诞树。Merry Christmas!"></canvas>
+<canvas role="img" aria-label="极光下，银星绕着冰湖飞起，点亮圣诞树。星光写下 Merry Christmas，圣诞快乐！愿新的一年，有人陪你看雪，也有人听你说每一天的小事。"></canvas>
 <div id="source" aria-hidden="true"><pre></pre></div>
 <button type="button" aria-pressed="false" title="音乐 / Music (M)" aria-label="背景音乐">
 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" aria-hidden="true">
@@ -80,6 +80,7 @@ function resize(){
   d=min(devicePixelRatio||1,2,2300/max(w,h));
   canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
   quality=w<600?.68:1;
+  arrangeCard();
   const g=base=surface(canvas.width,canvas.height),rng=random(8736);
   g.scale(d*s,d*s);g.translate(-left,-top);
   const bg=g.createLinearGradient(0,top,0,top+H);
@@ -397,30 +398,202 @@ const lettering={
  m:[17,'M-2 16Q9 4 -1 19Q14 3 5 19Q19 4 12 16Q10 23 17 14'],
  a:[11,'M8 12C10 5 -5 16 0 19Q2 20 10 10Q0 25 12 14']
 };
+// Trace the calligraphy by arc length, keeping the pen lifts between strokes.
+const strokes=[],ink=[],rgen=random(1225);
+let advance=0,total=0;
+for(const ch of 'Merry Christmas'){
+  if(ch===' '){advance+=13;continue}
+  const [width,shape]=lettering[ch];
+  for(const segment of shape.split('M').slice(1)){
+    const line=document.createElementNS('http://www.w3.org/2000/svg','path');
+    line.setAttribute('d','M'+segment);
+    const length=line.getTotalLength(), count=Math.ceil(length*3);
+    const points=[];
+    for(let j=0;j<=count;j++){
+      const pt=line.getPointAtLength(j*length/count);
+      const xy=[advance+pt.x-.23*pt.y,pt.y*1.07];
+      points.push(xy);
+      ink.push([...xy,total+length*j/count]);
+    }
+    strokes.push({points,start:total,length});
+    total+=length;
+  }
+  advance+=width;
+}
+const gold='#ffdc98',silver='#c6edff',white='#fffdfa';
+const wishes=['愿新的一年，有人陪你看雪，','也有人听你说每一天的小事。'];
+const serif='"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun","PingFang SC",serif';
+let card,letters=[];
+function arrangeCard(){
+  const stacked=W/H<1.09,span=min(W,615);
+  const k=stacked?min(1.13,W/248,H/379):min(1.34,span/458);
+  const scale=stacked?min(.92,H/518):min(.89,span/590);
+  const floorY=stacked?162+min(8,5+(H-510)*.19):256;
+  const tx=stacked?-W*.048:-span*.226;
+  const cx=stacked?0:span*.209;
+  const cy=stacked?floorY+min(73,H*.102):152;
+  card={tx,scale,floorY,cx,cy,k};
+  // Sample the actual glyphs, including the device's Chinese font fallback.
+  const px=min(7,max(3,Math.ceil(d*s*k*1.25)));
+  letters=['圣诞快乐！',...wishes].map((str,i)=>{
+    const a=surface(212*px,32*px),size=i?11.35:19.5,step=i?12.45:26;
+    a.scale(px,px);a.font=(i?'400 ':'500 ')+size+'px '+serif;
+    a.textAlign='center';a.textBaseline='middle';
+    const color=a.createLinearGradient(0,5,0,27);
+    color.addColorStop(0,i?'#f8fbff':'#fffce7');color.addColorStop(1,i?'#c4e0f9':'#ffd48e');
+    a.fillStyle=color;
+    const x0=106-(str.length-1)*step/2+(i?2.4:5);
+    Array.from(str).forEach((ch,j)=>a.fillText(ch,x0+j*step,16));
+    const img=a.getImageData(0,0,a.canvas.width,a.canvas.height),dots=[],rng=random(488+i);
+    let lo=106,hi=-106;
+    for(let x=0;x<img.width;x+=2)for(let y=0;y<img.height;y+=2){
+      if(img.data[(y*img.width+x)*4+3]<68)continue;
+      const u=x/px-106;
+      lo=min(lo,u);hi=max(hi,u);
+      if(rng()<min(1,6/(px*px)))dots.push([u,y/px-16,rng(),rng()]);
+    }
+    return {image:a.canvas,dots,lo,hi};
+  });
+}
+const dustSeeds=Array.from({length:128},()=>[rgen(),rgen(),rgen(),rgen()]);
+function glint(x,y,r,a,color){
+  glow(x,y,r*6,color,.56*a);
+  glow(x,y,r*2.7,white,.84*a);
+  dot(x,y,r*.58,white,a);
+}
+function pen(u){
+  let lo=0,hi=ink.length-1;
+  while(lo<hi){
+    const m=(lo+hi)>>1;
+    if(ink[m][2]<u*total)lo=m+1;else hi=m;
+  }
+  const [x,y]=ink[lo];
+  return [x-advance/2+2,y-46];
+}
+function signature(u){
+  if(u<=0)return;
+  ctx.save();ctx.translate(-advance/2+2,-46);
+  ctx.lineJoin='round';ctx.lineCap='round';
+  const penColor=ctx.createLinearGradient(0,-3,0,32);
+  penColor.addColorStop(0,'#fff4cc');penColor.addColorStop(.56,'#ffffff');penColor.addColorStop(1,'#a8dfff');
+  ctx.beginPath();
+  for(const {points,start,length} of strokes){
+    if(start>u*total)break;
+    ctx.moveTo(...points[0]);
+    const n=floor(clamp((u*total-start)/length)*(points.length-1));
+    for(let j=1;j<=n;j++)ctx.lineTo(...points[j]);
+  }
+  ctx.globalAlpha=.17;ctx.strokeStyle='#89c9ff';ctx.lineWidth=2.05;ctx.stroke();
+  ctx.globalAlpha=.98;ctx.strokeStyle=penColor;ctx.lineWidth=.94;ctx.stroke();
+  ctx.restore();
+}
+function writeLine(index,u,cy){
+  if(u<=0)return;
+  const {image,dots,lo,hi}=letters[index],tip=mix(lo-4,hi+6,clamp(u));
+  ctx.save();ctx.translate(0,cy);
+  ctx.save();ctx.beginPath();ctx.rect(-106,-16,106+tip,32);ctx.clip();
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+  ctx.shadowColor=index?'#031630':'#b88345';ctx.shadowBlur=(index?2:3)*s*d;
+  ctx.drawImage(image,-106,-16,212,32);ctx.restore();
+  if(u<1.35)for(const [x,y,a,b] of dots){
+    const age=(tip-x)/27+max(0,u-1)*4;
+    if(age<-.96||age>1)continue;
+    const drift=max(0,-age)**2;
+    const alpha=(1-abs(age))**1.4;
+    glow(x-(8+18*a)*drift,y+(b-.5)*36*drift,1.1+a*1.7,index?silver:gold,alpha);
+    dot(x-(8+18*a)*drift,y+(b-.5)*36*drift,.28+a*.35,white,alpha);
+  }
+  ctx.restore();
+}
+function cardMove(q){return smooth((q+.1)/2.25)}
 function greeting(t){
-  const a=smooth((t-finish-.55)*1.28);if(!a)return;
-  ctx.save();ctx.translate(-95,281);ctx.transform(1,0,-.25,1.05,0,0);
-  ctx.strokeStyle=C.greeting;ctx.globalAlpha=a*.96;ctx.lineJoin='round';ctx.lineCap='round';
-  ctx.lineWidth=.81;ctx.shadowColor='#a7c7ff';ctx.shadowBlur=3*d*s;
-  for(const letter of 'Merry Christmas'){
-    if(letter===' '){ctx.translate(13,0);continue}
-    const [width,stroke]=lettering[letter];ctx.stroke(new Path2D(stroke));ctx.translate(width,0);
+  const q=t-finish-.52;
+  if(q<0)return;
+  const {tx,scale,floorY,cx,cy,k}=card;
+  const flight=1.8,scriptTime=3.5,turn=flight+scriptTime,cn=turn+.72;
+  const sourceAt=time=>{
+    const m=cardMove(time);
+    return [(tx*m-cx)/k,(mix(266,floorY,m)-222*mix(1,scale,m)-cy)/k];
+  };
+  const dest=pen(0),last=pen(1);
+  function lead(time,lane){
+    if(time<flight){
+      const u=clamp(time/flight),v=1-u,[sx,sy]=sourceAt(time);
+      const bow=sin(PI*u);
+      return [mix(sx,dest[0],u)+bow*(45+lane*7+26*sin(PI*2*u)),
+        mix(sy,dest[1],u)-bow*(46+lane*8+16*cos(PI*u*2))];
+    }
+    if(time<=turn)return pen((time-flight)/scriptTime);
+    if(time<cn){
+      const u=(time-turn)/(cn-turn);
+      return [mix(last[0],letters[0].lo,smooth(u)),mix(last[1],6,u)+sin(PI*u)*(7+lane*2)];
+    }
+    const u=clamp((time-cn)/1.8);
+    return [mix(letters[0].lo-4,letters[0].hi+6,u),6+sin(u*TAU*5)*3];
+  }
+  ctx.save();ctx.translate(cx,cy);ctx.scale(k,k);
+  glow(0,-26,132,'#618dcd',.115*smooth(q/2),.58);
+  signature(clamp((q-flight)/scriptTime));
+  writeLine(0,(q-cn)/1.8,6);
+  // Five paths leave the star, converge into one pen, then break into gold dust.
+  if(q<cn+2.46){
+    const [sx,sy]=sourceAt(q);
+    for(let i=0;i<30&&q<1.15;i++){
+      const [a,b,c]=dustSeeds[i],r=(10+34*b)*(1-(1-q/1.15)**3);
+      glint(sx+r*cos(a*TAU),sy+r*sin(a*TAU)+q*q*12,.46+c,.82*(1-q/1.15),i%3?gold:silver);
+    }
+    for(let j=0;j<dustSeeds.length;j++){
+      const [a,b,c,h]=dustSeeds[j],age=a*.53,time=q-age;
+      if(time<0||time>cn+1.8)continue;
+      const [x,y]=lead(time,j%5-2),r=a*a*(time<flight?16:10);
+      const color=time>turn||j%4===0?gold:silver;
+      glint(x+(b-.5)*r,y+(c-.42)*r,.28+h*.84,(1-a)**1.6,color);
+    }
+    for(let j=-2;j<=2;j++){
+      if(j&&q>flight)continue;
+      const [x,y]=lead(q,j),a=(1-smooth((q-cn-1.76)*3))*(j?.68:1);
+      glint(x,y,j?1.2:2.12,a,j>0||q>turn?gold:silver);
+      if(!j){glow(x,y,14,gold,a,.055);glow(x,y,.78,white,a,10)}
+    }
+  }
+  const reveal=smooth((q-cn-1.55)/.84);
+  if(reveal>0){
+    ctx.save();ctx.translate(0,28);ctx.globalAlpha=.8*reveal;
+    for(const dir of [-1,1]){
+      const g=ctx.createLinearGradient(dir*5,0,dir*49,0);
+      g.addColorStop(0,'#efd3a1');g.addColorStop(1,'#efd3a100');
+      ctx.fillStyle=g;ctx.fillRect(dir*6,-.22,dir*44*reveal,.44);
+    }
+    path(ctx,[[0,-3.3],[.85,-.83],[3.5,0],[.85,.83],[0,3.3],[-.85,.83],[-3.5,0],[-.85,-.83]],gold);
+    glow(0,0,8,gold,reveal*(.54+.17*sin(q*2)));ctx.restore();
+  }
+  writeLine(1,(q-cn-2.08)/1.26,48);
+  writeLine(2,(q-cn-3.02)/1.26,68);
+  for(let i=0;i<14;i++){
+    const [a,b,c,h]=dustSeeds[i],u=(q*.057+a)%1;
+    const power=sin(PI*u)**2*smooth((q-3)/4)*(.4+.6*sin(q*1.1+h*TAU)**4);
+    glint((b-.5)*220,79-u*143,.4+.53*c,power*.64,i%2?gold:silver);
   }
   ctx.restore();
 }
 
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-let clock=0,previous=null;
+let clock=0,previous=null,oldMove=-1;
 function render(t){
   const p=travel(t),pull=smooth((t-lift+.3)/(finish-lift+.3));
   spin=.137*max(0,t-lift);
   const close=1-pull;
   // Keep the first wide sweep inside the portrait viewport.
   const room=clamp((W-268)/247);
-  const zoom=1+close*(.94*room+(1-room)*(.08+.86*(1-smooth((t-lift+.26)/.74))));
-  const baseY=266-29*close;
+  const move=cardMove(t-finish-.52);
+  const zoom=mix(1,card.scale,move)+close*(.94*room+(1-room)*(.08+.86*(1-smooth((t-lift+.26)/.74))));
+  const baseY=mix(266-29*close,card.floorY,move);
+  if(move!==oldMove){
+    document.getElementById('source').style.opacity=String((W<H?.28:.34)*(1-.82*move));
+    oldMove=move;
+  }
   landscape(t);snowfall(t);
-  ctx.save();ctx.translate(0,baseY);ctx.scale(zoom,zoom);ctx.translate(0,-266);
+  ctx.save();ctx.translate(card.tx*move,baseY);ctx.scale(zoom,zoom);ctx.translate(0,-266);
   lake(t);
   if(p>0){branches(p,t);ribbon(p,t);decorate(t,p)}
   star(t,p);ctx.restore();greeting(t);
@@ -431,12 +604,12 @@ document.querySelector('#source pre').textContent=code+code;
 function animate(now){
   if(previous!==null&&!document.hidden)clock+=(now-previous)*.001*CONFIG.speed;
   previous=now;
-  render(reduce.matches?13:clock);
+  render(reduce.matches?finish+13:clock);
   if(!reduce.matches)requestAnimationFrame(animate);
 }
-window.addEventListener('resize',()=>{resize();lastSky=-1;render(reduce.matches?13:clock)});
+window.addEventListener('resize',()=>{resize();lastSky=-1;render(reduce.matches?finish+13:clock)});
 document.addEventListener('visibilitychange',()=>{previous=null});
-reduce.addEventListener('change',()=>{if(!reduce.matches)requestAnimationFrame(animate)});
+reduce.addEventListener('change',()=>{previous=null;if(reduce.matches)render(finish+13);else requestAnimationFrame(animate)});
 resize();frost();requestAnimationFrame(animate);
 
 // Web Audio • two chimes and a repeating music-box arrangement
