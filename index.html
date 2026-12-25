@@ -680,68 +680,86 @@ function greeting(t){
   ctx.restore();
 }
 
-// One finale, timed from the moment the second tree's crown finishes shining.
-const finaleAt=finish+.52+climb+climbTime+1.65;
-const fireworks=[
-  [0,-76,-78,39,'#ff3454','#ffb6ad'],
-  [.86,84,-65,42,'#21ec89','#acffd6'],
-  [1.82,-103,-24,35,'#ad55ff','#efbcff'],
-  [2.64,64,-94,47,'#d5e9ff','#ffffff']
-].map(([delay,x,y,r,color,hot],i)=>{
-  const rng=random(7625+i*41),stars=[];
-  for(let j=0;j<128;j++){
-    const angle=j*2.39996+.06*rng(),depth=2*rng()-1;
+// The last stroke lights eight synchronized shells, then an endless sky.
+const finaleAt=finish+.52+climb+climbTime+1.39;
+const fireColors=[
+  ['#ff3454','#ffb6ad'],['#21ec89','#acffd6'],
+  ['#ad55ff','#efbcff'],['#d5e9ff','#ffffff']
+];
+const fireworks=[],riseTime=1.16;
+let nextRocket=1.82,lastColor=3,started=false;
+function launch(delay,x,y,r,hue,flight){
+  const [color,hot]=fireColors[hue],stars=[],rng=Math.random;
+  const phase0=rng()*TAU;
+  for(let j=0;j<Math.round(116*quality);j++){
+    const angle=phase0+j*2.39996+.07*rng(),depth=2*rng()-1;
     const radius=r*sqrt(1-depth*depth)*(.82+.22*rng())*(j%5?1:.59);
-    stars.push([radius*cos(angle),radius*sin(angle),1.42+rng()*.99,.45+.62*rng(),rng()*TAU]);
+    stars.push([radius*cos(angle),radius*sin(angle),3.1+rng()*1.65,.45+.62*rng(),rng()*TAU]);
   }
-  return {delay,x,y,r,color,hot,stars};
-});
+  fireworks.push({delay,x,y,r,color,hot,stars,flight,drift:(rng()-.5)*11});
+}
 function fireworksBehindTree(t){
   const time=t-finaleAt;
-  if(reduce.matches||time<0||time>6.3)return;
-  const {cx,cy,k}=card;
-  ctx.save();ctx.translate(cx,cy);ctx.scale(k,k);
+  if(reduce.matches||time<0)return;
+  if(!started){
+    started=true;
+    // Positions are fractions of the visible sky, so the fan follows a resize.
+    const fan=[
+      [.085,.41,39,0],[.19,.15,34,1],[.35,.34,46,2],[.46,.12,32,3],
+      [.55,.54,38,1],[.62,.21,41,0],[.846,.16,36,2],[.922,.48,43,3]
+    ];
+    for(const [x,y,r,c] of fan)launch(0,x,y,r,c,riseTime);
+  }
+  if(time>=nextRocket){
+    const rnd=Math.random;
+    lastColor=(lastColor+1+floor(rnd()*3))%4;
+    launch(time,.065+rnd()*.87,.09+rnd()*.6,28+rnd()*25,lastColor,.93+rnd()*.55);
+    nextRocket=time+.73+rnd()*.79;
+  }
+  const {cx,cy,k,stacked}=card;
+  ctx.save();
   ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
-  for(const shell of fireworks){
-    const {delay,x,y,r,color,hot,stars}=shell;
-    const age=time-delay-.81;
-    if(age<-.81||age>2.5)continue;
-    const side=Math.sign(x);
-    // Leave room above the greeting and keep the burst inside a narrow viewport.
-    const X=side*min(abs(x),(W/2-side*cx)/k-r*.48);
-    const Y=max(y,(top-cy)/k+.77*r);
-    if(age<.19){
-      for(let j=0;j<28;j++){
-        const u=1+(age-.007*j)/.81;
+  const skyHeight=stacked?cy-top:214-top;
+  const unit=min(1,W/445);
+  for(let i=fireworks.length-1;i>=0;i--){
+    const {delay,x,y,r,color,hot,stars,flight,drift}=fireworks[i];
+    const age=time-delay-flight;
+    if(age>4.8){fireworks.splice(i,1);continue}
+    const X=(x-.5)*W,Y=top+max(r*unit*.83,y*skyHeight);
+    const ground=top+skyHeight+12;
+    const startX=X*.78;
+    if(age<.35){
+      for(let j=0;j<34;j++){
+        const u=1+(age-.01*j)/flight;
         if(u<0||u>1)continue;
-        const tail=1-j/28;
-        const px=X+side*(1-u)*27+sin(j*12)*j*.032;
-        const py=Y+116*(1-u)*(.4+.6*(1-u));
-        glow(px,py,2.4*tail,color,.9*tail);
-        dot(px,py,.68*tail,hot,.82*tail);
+        const tail=1-j/34;
+        const px=mix(startX,X,u)+sin(j*12)*j*.032+sin(PI*u)*drift;
+        const py=Y+(ground-Y)*(1-u)*(.48+.52*(1-u));
+        glow(px,py,3.1*tail,color,.92*tail);
+        dot(px,py,.76*tail,hot,.85*tail);
       }
       if(age<0)continue;
     }
-    const flash=Math.exp(-age*9);
-    glow(X,Y,r*1.7,color,.32*flash+.12*(1-smooth(age/1.8)));
+    const flash=Math.exp(-age*7);
+    glow(X,Y,r*unit*1.65,color,.25*flash+.09*(1-smooth(age/3.3)));
     glow(X,Y,14,hot,flash);
     glow(X,Y,19,hot,.8*flash,.045);
-    const distance=u=>1-Math.exp(-2.5*u);
-    const reach=distance(age),gravity=6.8*age*age;
+    const distance=u=>unit*(1-Math.exp(-1.83*u));
+    const reach=distance(age),gravity=3.5*age*age;
+    const back=max(0,age-.17),q=distance(back);
     for(const [vx,vy,life,size,phase] of stars){
       if(age>=life)continue;
-      const px=X+vx*reach,py=Y+vy*reach+gravity;
-      // Dim the sparks near the taper of the lettering.
-      const clear=smooth((abs(px)-max(12,min(99,20+(py+74)*.69)))/17);
-      const a=clear*(1-smooth((age/life-.39)/.61))*(.79+.21*sin(phase+age*14));
+      const px=X+vx*reach+drift*age*.32,py=Y+vy*reach+gravity;
+      const dx=abs(px-cx)/k,dy=(py-cy)/k;
+      const clear=dy<-110||dy>120?1:.14+.86*smooth((dx-max(11,min(96,19+(dy+74)*.7)))/17);
+      const a=clear*(1-smooth((age/life-.42)/.58))*(.78+.22*sin(phase+age*10));
       if(a<.015)continue;
-      const back=max(0,age-.105-.075*size),q=distance(back);
-      ctx.strokeStyle=color;ctx.lineWidth=.61*size;ctx.globalAlpha=.75*a;
-      ctx.beginPath();ctx.moveTo(X+vx*q,Y+vy*q+6.8*back*back);ctx.lineTo(px,py);ctx.stroke();
-      glow(px,py,3.65*size,color,.77*a);
-      dot(px,py,.65*size,hot,a);
+      ctx.strokeStyle=color;ctx.lineWidth=.68*size;ctx.globalAlpha=.72*a;
+      ctx.beginPath();ctx.moveTo(X+vx*q+drift*back*.32,Y+vy*q+3.5*back*back);ctx.lineTo(px,py);ctx.stroke();
+      glow(px,py,3.7*size,color,.79*a);
+      dot(px,py,.68*size,hot,a);
       if(phase<2.4){
-        const sparkle=(.5+.5*sin(age*22+phase*17))**6;
+        const sparkle=(.5+.5*sin(age*16+phase*17))**6;
         glow(px,py,4.3,hot,sparkle*a,.105);
         glow(px,py,.48,hot,sparkle*a,7);
       }
